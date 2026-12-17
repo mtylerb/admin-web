@@ -1,0 +1,62 @@
+name: Build Draco Admin Web package
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    container: debian:13
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git curl python3 xz-utils tar gzip binutils
+      - uses: actions/checkout@v4
+        with:
+          path: review
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mtylerb/admin-web
+          ref: 6e25fc45605c259d37c5aa0010af1d51d10e59c7
+          fetch-depth: 2
+          path: admin
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: mtylerb/grommunio-web
+          ref: 4344564a7e06b9d72104bf9f845b9c35d9b53762
+          path: web
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - name: Build, package and verify
+        run: |
+          set -euo pipefail
+          npm install --prefix tools yarn@1.22.22 --no-audit --no-fund
+          export PATH="$PWD/tools/node_modules/.bin:$PATH"
+          curl -fsSL --retry 3 'https://download.grommunio.com/community/Debian_13/pool/main/g/grommunio-admin-web/grommunio-admin-web_6.0.0.34.cf317d5e-1+251.1_all.deb' -o official.deb
+          cd admin
+          git config --global --add safe.directory "$PWD"
+          git -c core.abbrev=7 diff --binary HEAD^ HEAD > ../source.patch
+          cmp ../source.patch ../review/canadian-po-box.patch
+          yarn install --frozen-lockfile
+          yarn run typecheck
+          yarn eslint src/components/user/User.tsx src/components/user/Map.tsx
+          VITE_BUILD_VERSION=6.0.0-34-gcf317d5e yarn run build
+          python3 ../review/package.py ../official.deb ../output
+          dpkg-deb -x ../output/*.deb ../unpacked
+          node ../review/test.cjs ../web ../unpacked/usr/share/grommunio-admin-web
+          cd ../output
+          cp ../review/{canadian-po-box.patch,README.md,INSTALL.md,build.yml,package.py,test.cjs,SHA256SUMS} .
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: admin-web-draco1
+          path: output/
+          if-no-files-found: error
