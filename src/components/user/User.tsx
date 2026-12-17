@@ -73,7 +73,16 @@ const User = (props: UserProps) => {
     className: classes.propertyInput,
   });
 
-  const mapLocation = streetaddress || locality || country ? `${streetaddress || ""} ${locality || ""} ${country || ""}` : "";
+  // For Canadian addresses, leave the mailing address intact and map the physical address.
+  const poBoxLine = /^\s*(?:P\.?\s*O\.?\s+Box|Post\s+Office\s+Box)\s+#?\s*\d+[A-Z]?\s*$/i;
+  const streetLines: string[] = typeof streetaddress === "string" ? streetaddress.split(/\r?\n/) : [];
+  const hasCanadianPoBox = country === "Canada" && streetLines.some(line => poBoxLine.test(line));
+  const physicalStreet = hasCanadianPoBox
+    ? streetLines.filter(line => !poBoxLine.test(line)).map(line => line.trim()).filter(Boolean).join(", ")
+    : streetaddress;
+  const mapLocation = hasCanadianPoBox && !physicalStreet
+    ? ""
+    : physicalStreet || locality || country ? `${physicalStreet || ""} ${locality || ""} ${country || ""}` : "";
     
   return (
     <FormControl className={classes.form}>
