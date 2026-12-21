@@ -30,7 +30,7 @@ export type LdapConfigData = {
   baseDn: string;
   connection: LdapConnection;
   disabled: boolean;
-  groups: LdapGroupsConfig;
+  groups?: LdapGroupsConfig;
   objectID: string;
   users: LdapUsersConfig;
 };

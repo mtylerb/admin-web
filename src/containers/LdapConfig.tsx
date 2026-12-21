@@ -20,7 +20,7 @@ import { SYSTEM_ADMIN_WRITE } from '../constants';
 import { CapabilityContext } from '../CapabilityContext';
 import TaskCreated from '../components/Dialogs/TaskCreated';
 import { useAppDispatch, useAppSelector } from '../store';
-import { LdapConfigData, LdapGroupsConfig, LdapTemplate, SyncLdapParams } from '@/types/ldap';
+import { LdapConfigData, LdapGroupsConfig, SyncLdapParams } from '@/types/ldap';
 import { ChangeEvent, KeyValuePair } from '@/types/common';
 import { CSSObject } from 'tss-react';
 
@@ -113,37 +113,15 @@ const useStyles = makeStyles()((theme: Theme) => ({
   },
 }));
 
-function getDefaultGroupValuesOfTemplate(template: LdapTemplate, attribute: keyof LdapGroupsConfig) {
-  if(template === 'ActiveDirectory') {
-    return {
-      groupMemberAttr: "memberOf",
-      groupaddr: "mail",
-      groupfilter: "(objectclass=group)",
-      groupname: "cn",
-    }[attribute];
-  } else if(template === 'OpenLDAP') {
-    return {
-      groupMemberAttr: "memberOf",
-      groupaddr: "mailPrimaryAddress",
-      groupfilter: "(objectclass=posixgroup)",
-      groupname: "cn",
-    }[attribute];
-  } else if(template === 'Univention') {
-    return {
-      groupMemberAttr: "memberOf",
-      groupaddr: "mailPrimaryAddress",
-      groupfilter: "(objectclass=posixgroup)",
-      groupname: "cn",
-    }[attribute];
-  } else if(template === '389ds') {
-    return {
-      groupMemberAttr: "memberOf",
-      groupaddr: "mailPrimaryAddress",
-      groupfilter: "(objectclass=posixgroup)",
-      groupname: "cn",
-    }[attribute];
-  }
-  return "";
+
+function formatLdapGroups(g: LdapGroupsConfig) {
+  const groups = {
+    groupMemberAttr: g.groupMemberAttr,
+    groupaddr: g.groupaddr,
+    groupfilter: g.groupfilter,
+    groupname: g.groupname,
+  };
+  return Object.values(groups).some(v => v) ? groups : undefined;
 }
 
 interface LdapConfigState {
@@ -245,12 +223,7 @@ const LdapConfig = () => {
         starttls: copy.starttls,
       },
 
-      groups: {
-        groupMemberAttr: copy.groupMemberAttr,
-        groupaddr: copy.groupaddr,
-        groupfilter: copy.groupfilter,
-        groupname: copy.groupname,
-      },
+      groups: formatLdapGroups(copy),
 
       users: {
         username: copy.username,
@@ -281,30 +254,7 @@ const LdapConfig = () => {
       const connection = config?.connection || {};
       const users = config?.users || {};
   
-      // Backwards compatability code:
-      // If a user just upgraded to the new ldap groups version,
-      // there won't be any values set in the backend by default.
-      // To prevent issues, a request with default values will be sent to the backend,
-      // if any of the groups-values are empty.
-      let requestNecessary = false;
-      if(!config.groups) {
-        config.groups = {};
-      }
-      const groups = config.groups;
-      if(users.templates && users.templates.length > 0 && !config.disabled) {
-        ["groupMemberAttr", "groupaddr", "groupfilter", "groupname"].forEach((att: string) => {
-          if(!groups[att]) {
-            groups[att] = getDefaultGroupValuesOfTemplate(users.templates[1], att as keyof LdapGroupsConfig);
-            requestNecessary = true;
-          }
-        });
-      }
-  
-      if(requestNecessary) {
-        put(config, { force: true })
-          .then(() => setState({ ...state, snackbar: 'Success! Default LDAP groups configuration applied' }))
-          .catch(() => setState({ ...state, snackbar: "Failed to set default groups configuration" }));
-      }
+      const groups = config.groups || {};
   
       // Format LDAP config
       setState({
