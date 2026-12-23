@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// SPDX-FileCopyrightText: 2020-2026 grommunio GmbH
+// SPDX-FileCopyrightText: Copyright 2020-2026 grommunio GmbH
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { makeStyles } from 'tss-react/mui';
 import { MapContainer, Marker, TileLayer } from 'react-leaflet';
-import { throttle } from 'lodash';
 import { LatLngTuple } from 'leaflet';
-
 
 const useStyles = makeStyles()(() => ({
   root: {
@@ -16,24 +14,96 @@ const useStyles = makeStyles()(() => ({
   },
 }));
 
-function Map({ address="" }: { address: string }) {
+type MapResult = {
+  address: string;
+  coords: LatLngTuple;
+};
+
+const lookupCache = new Map<string, MapResult>();
+let lastRequest = 0;
+
+function AddressMap({ address = "" }: { address: string }) {
   const { classes } = useStyles();
-  const [coords, setCoords] = useState<LatLngTuple>([-1, -1]);
-
-  const debounceFetch = useCallback(throttle(async (address) => {
-
-    const osmResult = await fetch("https://nominatim.openstreetmap.org/search?format=json&q=" + encodeURIComponent(address)).then(r => r.json());
-
-    if(osmResult?.length) setCoords([osmResult[0].lat, osmResult[0].lon]);
-  }, 1000), []); // Nominatim allows 1 request/s
+  const [result, setResult] = useState<MapResult | null>(null);
 
   useEffect(() => {
-    debounceFetch(address);
+    const query = address.trim();
+    setResult(null);
+
+    if (!query) return;
+
+    const cached = lookupCache.get(query);
+    if (cached) {
+      setResult(cached);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const timer = setTimeout(async () => {
+      const timeout = setTimeout(() => controller.abort(), 10000);
+
+      try {
+        lastRequest = Date.now();
+
+        const response = await fetch(
+          "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" +
+          encodeURIComponent(query),
+          { signal: controller.signal }
+        );
+
+        if (!response.ok) return;
+
+        const data = await response.json();
+
+        if (controller.signal.aborted || !Array.isArray(data) || !data.length) {
+          return;
+        }
+
+        if (data[0].lat == null || data[0].lon == null ||
+            data[0].lat === "" || data[0].lon === "") {
+          return;
+        }
+
+        const lat = Number(data[0].lat);
+        const lon = Number(data[0].lon);
+
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) ||
+            Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+          return;
+        }
+
+        const resolved: MapResult = {
+          address: query,
+          coords: [lat, lon],
+        };
+
+        if (lookupCache.size >= 256) {
+          const oldest = lookupCache.keys().next().value;
+          if (oldest !== undefined) lookupCache.delete(oldest);
+        }
+
+        lookupCache.set(query, resolved);
+        setResult(resolved);
+      } catch {
+        // Failed or cancelled lookups must not display stale coordinates.
+      } finally {
+        clearTimeout(timeout);
+      }
+    }, Math.max(1000, 1000 - (Date.now() - lastRequest)));
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
   }, [address]);
 
-  return (coords.length === 2 && coords[0] !== -1 && address ?
+  if (!result || result.address !== address.trim()) return null;
+
+  return (
     <MapContainer
-      center={coords}
+      key={result.address}
+      center={result.coords}
       zoom={9}
       className={classes.root}
       scrollWheelZoom={false}
@@ -44,14 +114,13 @@ function Map({ address="" }: { address: string }) {
         referrerPolicy='strict-origin-when-cross-origin'
         className='map-tiles'
       />
-      {coords.length === 2 && <Marker
-        position={coords as LatLngTuple}
+      <Marker
+        position={result.coords}
         riseOnHover
         zIndexOffset={1000}
-      >
-      </Marker>}
-    </MapContainer> : null
+      />
+    </MapContainer>
   );
 }
 
-export default Map;
+export default AddressMap;
