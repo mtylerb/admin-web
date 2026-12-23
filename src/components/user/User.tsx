@@ -62,7 +62,7 @@ const User = (props: UserProps) => {
   const { t } = useTranslation();
   const { user, handlePropertyChange } = props;
   const { properties, ldapID } = user;
-  const { country, streetaddress, locality } = properties;
+  const { country, streetaddress, locality, stateorprovince, postalcode } = properties;
 
   const tfProps = (label: string, field: keyof UserProperties) => ({
     variant: (ldapID ? "filled" : 'outlined') as TextFieldProps["variant"],
@@ -73,7 +73,20 @@ const User = (props: UserProps) => {
     className: classes.propertyInput,
   });
 
-  const mapLocation = streetaddress || locality || country ? `${streetaddress || ""} ${locality || ""} ${country || ""}` : "";
+  // For Canadian addresses, leave the mailing address intact and map the physical address.
+  const poBoxLine = /^\s*(?:P\.?\s*O\.?\s+Box|Post\s+Office\s+Box|Box|Case\s+postale|C\.?\s*P\.?)\s+#?\s*\d+[A-Z]?(?:\s+(?:Station|Stn\.?|Succursale|Succ\.?)\s+[\p{L}\p{N}][\p{L}\p{N} .'-]*)?\s*$/iu;
+  const streetLines: string[] = typeof streetaddress === "string" ? streetaddress.split(/\r?\n/) : [];
+  const hasCanadianPoBox = /^(?:Canada|CA|CAN)$/i.test(String(country || "").trim()) && streetLines.some(line => poBoxLine.test(line));
+  const physicalStreet = hasCanadianPoBox
+    ? streetLines.filter(line => !poBoxLine.test(line)).map(line => line.trim()).filter(Boolean).join(", ")
+    : streetaddress;
+  const mapLocation = hasCanadianPoBox
+    ? physicalStreet
+      ? [physicalStreet, locality, stateorprovince, postalcode, "Canada"].filter(Boolean).join(" ")
+      : ""
+    : streetaddress || locality || country
+      ? `${streetaddress || ""} ${locality || ""} ${country || ""}`
+      : "";
     
   return (
     <FormControl className={classes.form}>
