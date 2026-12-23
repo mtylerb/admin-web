@@ -73,14 +73,16 @@ const User = (props: UserProps) => {
     className: classes.propertyInput,
   });
 
-  // For Canadian addresses, leave the mailing address intact and map the physical address.
+  // For Canadian addresses, leave postal and rural mailing lines intact in the record.
   const poBoxLine = /^\s*(?:P\.?\s*O\.?\s+Box|Post\s+Office\s+Box|Box|Case\s+postale|C\.?\s*P\.?)\s+#?\s*\d+[A-Z]?(?:\s+(?:Station|Stn\.?|Succursale|Succ\.?)\s+[\p{L}\p{N}][\p{L}\p{N} .'-]*)?\s*$/iu;
+  const ruralMailLine = /^\s*(?:(?:R\.?\s*R\.?|Rural\s+Route)\s*#?\s*\d+[A-Z]?(?:[\s,]+(?:Site|Box|Comp(?:artment)?\.?)\s*#?\s*\d+[A-Z]?)*|Site\s*#?\s*\d+[A-Z]?(?:[\s,]+(?:Box|Comp(?:artment)?\.?)\s*#?\s*\d+[A-Z]?)*|Comp(?:artment)?\.?\s*#?\s*\d+[A-Z]?)\s*$/iu;
+  const isMailingLine = (line: string) => poBoxLine.test(line) || ruralMailLine.test(line);
   const streetLines: string[] = typeof streetaddress === "string" ? streetaddress.split(/\r?\n/) : [];
-  const hasCanadianPoBox = /^(?:Canada|CA|CAN)$/i.test(String(country || "").trim()) && streetLines.some(line => poBoxLine.test(line));
-  const physicalStreet = hasCanadianPoBox
-    ? streetLines.filter(line => !poBoxLine.test(line)).map(line => line.trim()).filter(Boolean).join(", ")
+  const hasCanadianMailingLine = /^(?:Canada|CA|CAN)$/i.test(String(country || "").trim()) && streetLines.some(line => isMailingLine(line));
+  const physicalStreet = hasCanadianMailingLine
+    ? streetLines.filter(line => !isMailingLine(line)).map(line => line.trim()).filter(Boolean).join(", ")
     : streetaddress;
-  const mapLocation = hasCanadianPoBox
+  const mapLocation = hasCanadianMailingLine
     ? physicalStreet
       ? [physicalStreet, locality, stateorprovince, postalcode, "Canada"].filter(Boolean).join(" ")
       : ""
