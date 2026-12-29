@@ -168,7 +168,6 @@ const DomainMenu = ({ domain }: DomainViewProps) => {
 
   useEffect(() => {
     // Update mask
-    console.log(formatCreateParams(structuredClone(CreateParams)));
     setState({ ...state, ...formatCreateParams(structuredClone(CreateParams)) });
   }, [CreateParams]);
 
@@ -261,6 +260,7 @@ const DomainMenu = ({ domain }: DomainViewProps) => {
   const writable = context.includes(DOMAIN_ADMIN_WRITE);
   const editable = capabilities.includes(ORG_ADMIN);
 
+  console.log(createParams);
   return (
     (<TableViewContainer
       headline={t("Domain overview")}

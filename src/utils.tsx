@@ -7,7 +7,7 @@ import moment from 'moment';
 import { KeyValuePair } from "@/types/common";
 import { SyncPolicy } from './types/sync';
 import { ContactListItem, USER_STATUS, USER_TYPE } from './types/users';
-import { FlatCreateParams, FullFlatCreateParams, ICreateParamsResponse } from "./types/defaults";
+import { FlatCreateParams, ICreateParamsResponse } from "./types/defaults";
 
 /**
  * Converts object to array of { key, value } objects
@@ -348,7 +348,7 @@ export function formatCreateParams(createParams: ICreateParamsResponse) {
   */
   for(const quotaLimit in sizeUnits) {
     let value = user[quotaLimit as keyof typeof user];
-    if(value === null) continue;
+    if(value == null) continue;
     value = value as number / 1024; // quotas are stored in KiB => Convert to MiB
     for(let i = 2; i >= 0; i--) {
       if(value === 0) break;

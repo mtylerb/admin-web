@@ -52,7 +52,6 @@ export function usePasswordPolicy(password: string, orgID?: number | null) {
       setPolicy(defaultPasswordPolicy);
       return;
     }
-    console.log("Fetching");
     dispatch(fetchEffectiveOrgPasswordPolicy(orgID))
       .then(resp => setPolicy({ ...defaultPasswordPolicy, ...(resp?.data || {}) }))
       .catch(() => setPolicy(defaultPasswordPolicy));
